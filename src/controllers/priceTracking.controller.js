@@ -13,7 +13,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const AI_CACHE_TTL_MS = 60 * 60 * 1000;
 const RECOMMENDATION_CACHE_TTL_MS = 2 * 60 * 1000;
+const PERSISTED_RECOMMENDATION_TTL_MS = 6 * 60 * 60 * 1000;
 const recommendationCache = new Map();
+const recommendationRefreshInFlight = new Set();
 
 // Helper function to execute Python scripts
 const runPythonScript = (scriptName, args = []) => {
@@ -115,6 +117,155 @@ const setCachedRecommendation = (productId, recommendation) => {
   });
 };
 
+const buildRecommendationFromInputs = ({
+  dropProbability,
+  currentPrice,
+  averagePrice,
+  minPrice,
+  maxPrice,
+  historyWindowDays,
+}) => {
+  const percentBelowAverage = averagePrice
+    ? ((averagePrice - currentPrice) / averagePrice) * 100
+    : 0;
+
+  let verdict;
+  let reason;
+  let confidence;
+
+  if (dropProbability > 60 && percentBelowAverage > 5) {
+    verdict = "Buy Now";
+    reason = `Price is ${percentBelowAverage.toFixed(1)}% below ${historyWindowDays}-day average with ${dropProbability.toFixed(0)}% drop probability`;
+    confidence = "high";
+  } else if (dropProbability > 40 && percentBelowAverage > 0) {
+    verdict = "Good Time";
+    reason = `Moderate drop probability (${dropProbability.toFixed(0)}%) and price near average`;
+    confidence = "medium";
+  } else if (dropProbability > 20) {
+    verdict = "Wait";
+    reason = `Lower drop probability (${dropProbability.toFixed(0)}%). Check again soon`;
+    confidence = "low";
+  } else {
+    verdict = "Not Ideal";
+    reason = `Low drop probability (${dropProbability.toFixed(0)}%). Price may stay steady`;
+    confidence = "low";
+  }
+
+  const roundedDropProbability = Math.round(dropProbability);
+
+  return {
+    verdict,
+    reason,
+    mlReason: `${roundedDropProbability}% drop probability`,
+    confidence,
+    dropProbability: roundedDropProbability,
+    fairRange: {
+      low: Math.floor(minPrice),
+      high: Math.ceil(maxPrice),
+    },
+    currentPrice: Math.round(currentPrice),
+  };
+};
+
+const getPersistedRecommendation = (product) => {
+  const cachedAnalysis = product.aiCache?.analysis;
+  const updatedAtValue = product.updatedAt;
+
+  if (!updatedAtValue || !cachedAnalysis?.verdict || !Number.isFinite(cachedAnalysis?.dropProbability)) {
+    return null;
+  }
+
+  const recommendationUpdatedAt = new Date(updatedAtValue).getTime();
+  if (!Number.isFinite(recommendationUpdatedAt)) {
+    return null;
+  }
+
+  const recommendation = {
+    verdict: cachedAnalysis.verdict,
+    reason: cachedAnalysis.mlReason || `${cachedAnalysis.dropProbability}% drop probability`,
+    mlReason: cachedAnalysis.mlReason || `${cachedAnalysis.dropProbability}% drop probability`,
+    confidence: product.aiCache?.confidence || "medium",
+    dropProbability: cachedAnalysis.dropProbability,
+    fairRange: {
+      low: cachedAnalysis.fairRange?.low,
+      high: cachedAnalysis.fairRange?.high,
+    },
+    currentPrice: cachedAnalysis.currentPrice,
+  };
+
+  return {
+    recommendation,
+    isFresh: Date.now() - recommendationUpdatedAt < PERSISTED_RECOMMENDATION_TTL_MS,
+  };
+};
+
+const persistRecommendationToProduct = async (product, recommendation) => {
+  const previousCache = product.aiCache || {};
+
+  product.aiCache = {
+    explanation: previousCache.explanation || "",
+    confidence: previousCache.confidence || recommendation.confidence || "medium",
+    cachedAt: previousCache.cachedAt || null,
+    analysis: {
+      verdict: recommendation.verdict,
+      dropProbability: recommendation.dropProbability,
+      mlReason: recommendation.mlReason || recommendation.reason,
+      fairRange: {
+        low: recommendation.fairRange?.low,
+        high: recommendation.fairRange?.high,
+      },
+      currentPrice: recommendation.currentPrice,
+    },
+  };
+
+  await product.save();
+};
+
+const computeRecommendationFromProduct = async (productId, product) => {
+  const historyResult = buildHistoryResultFromProduct(product);
+  if (!historyResult?.history || historyResult.history.length === 0) {
+    throw new ApiError(400, "Insufficient price history for recommendation");
+  }
+
+  const dropChanceResult = await runPythonScript("check_price_drop_chance.py", [productId]);
+  const dropProbability = parseFloat(dropChanceResult.drop_chance);
+  const currentPrice = Number(product.price ?? historyResult.history[historyResult.history.length - 1].price);
+
+  return buildRecommendationFromInputs({
+    dropProbability,
+    currentPrice,
+    averagePrice: historyResult.average_price,
+    minPrice: historyResult.lowest_price,
+    maxPrice: historyResult.highest_price,
+    historyWindowDays: Math.min(90, historyResult.history.length),
+  });
+};
+
+const refreshRecommendationInBackground = (productId) => {
+  if (recommendationRefreshInFlight.has(productId)) {
+    return;
+  }
+
+  recommendationRefreshInFlight.add(productId);
+
+  setImmediate(async () => {
+    try {
+      const product = await Product.findById(productId).select("price priceHistory aiCache");
+      if (!product) {
+        return;
+      }
+
+      const recommendation = await computeRecommendationFromProduct(productId, product);
+      setCachedRecommendation(productId, recommendation);
+      await persistRecommendationToProduct(product, recommendation);
+    } catch (error) {
+      console.error("[PRICE TRACKING] Background recommendation refresh failed:", error.message || error);
+    } finally {
+      recommendationRefreshInFlight.delete(productId);
+    }
+  });
+};
+
 // Get price history, graph data, and stats
 export const getPriceHistory = asyncHandler(async (req, res) => {
   const { productId } = req.params;
@@ -151,67 +302,31 @@ export const checkPriceDropChance = asyncHandler(async (req, res) => {
       return res.status(200).json(new ApiResponse(200, cachedRecommendation, "Recommendation generated (cache hit)"));
     }
 
-    const product = await Product.findById(productId).select("price priceHistory");
+    const product = await Product.findById(productId).select("price priceHistory aiCache");
     if (!product) {
       throw new ApiError(404, "Product not found");
     }
 
-    const dropChanceResult = await runPythonScript("check_price_drop_chance.py", [productId]);
-    const historyResult = buildHistoryResultFromProduct(product);
-    if (!historyResult?.history || historyResult.history.length === 0) {
-      throw new ApiError(400, "Insufficient price history for recommendation");
+    const persistedRecommendation = getPersistedRecommendation(product);
+    if (persistedRecommendation?.recommendation) {
+      setCachedRecommendation(productId, persistedRecommendation.recommendation);
+
+      if (!persistedRecommendation.isFresh) {
+        refreshRecommendationInBackground(productId);
+        return res.status(200).json(
+          new ApiResponse(200, persistedRecommendation.recommendation, "Recommendation generated (stale cache served, refresh started)")
+        );
+      }
+
+      return res.status(200).json(
+        new ApiResponse(200, persistedRecommendation.recommendation, "Recommendation generated (db cache hit)")
+      );
     }
 
-    // Extract key values
-    const dropProbability = parseFloat(dropChanceResult.drop_chance); // e.g., 73.45 from "73.45%"
-    const currentPrice = Number(product.price ?? historyResult.history[historyResult.history.length - 1].price);
-    const averagePrice = historyResult.average_price;
-    const minPrice = historyResult.lowest_price;
-    const maxPrice = historyResult.highest_price;
-    const historyWindowDays = Math.min(90, historyResult.history.length);
-
-    // Calculate price comparison metrics
-    const percentBelowAverage = ((averagePrice - currentPrice) / averagePrice) * 100;
-
-    // Build recommendation verdict and confidence
-    let verdict, reason, confidence;
-
-    if (dropProbability > 60 && percentBelowAverage > 5) {
-      // Strong signal + good price
-      verdict = "Buy Now";
-      reason = `Price is ${percentBelowAverage.toFixed(1)}% below ${historyWindowDays}-day average with ${dropProbability.toFixed(0)}% drop probability`;
-      confidence = "high";
-    } else if (dropProbability > 40 && percentBelowAverage > 0) {
-      // Moderate signal + acceptable price
-      verdict = "Good Time";
-      reason = `Moderate drop probability (${dropProbability.toFixed(0)}%) and price near average`;
-      confidence = "medium";
-    } else if (dropProbability > 20) {
-      // Weak signal but possible
-      verdict = "Wait";
-      reason = `Lower drop probability (${dropProbability.toFixed(0)}%). Check again soon`;
-      confidence = "low";
-    } else {
-      // No strong signal
-      verdict = "Not Ideal";
-      reason = `Low drop probability (${dropProbability.toFixed(0)}%). Price may stay steady`;
-      confidence = "low";
-    }
-
-    // Build unified response
-    const recommendation = {
-      verdict,
-      reason,
-      confidence,
-      dropProbability: Math.round(dropProbability),
-      fairRange: {
-        low: Math.floor(minPrice),
-        high: Math.ceil(maxPrice),
-      },
-      currentPrice: Math.round(currentPrice),
-    };
+    const recommendation = await computeRecommendationFromProduct(productId, product);
 
     setCachedRecommendation(productId, recommendation);
+    await persistRecommendationToProduct(product, recommendation);
 
     res.status(200).json(new ApiResponse(200, recommendation, "Recommendation generated"));
   } catch (error) {
@@ -290,12 +405,14 @@ export const getAIAnalysis = asyncHandler(async (req, res) => {
     const cachedAt = product.aiCache?.cachedAt ? new Date(product.aiCache.cachedAt).getTime() : null;
     const cachedAnalysis = product.aiCache?.analysis;
     const hasFreshCache = cachedAt && Date.now() - cachedAt < AI_CACHE_TTL_MS;
+    const hasCachedExplanation = Boolean(product.aiCache?.explanation && product.aiCache.explanation.trim());
 
     if (
       hasFreshCache
       && cachedAnalysis
       && cachedAnalysis.verdict
       && Number.isFinite(cachedAnalysis.dropProbability)
+      && hasCachedExplanation
     ) {
       const analysis = {
         verdict: cachedAnalysis.verdict,
@@ -325,43 +442,37 @@ export const getAIAnalysis = asyncHandler(async (req, res) => {
       return res.status(200).json(new ApiResponse(200, analysis, "AI analysis fetched from cache"));
     }
 
-    // Fetch ML prediction and history stats
-    const dropChanceResult = await runPythonScript("check_price_drop_chance.py", [productId]);
     const historyResult = buildHistoryResultFromProduct(product);
 
     if (!historyResult?.history || historyResult.history.length === 0) {
       throw new ApiError(400, "Insufficient price history for AI analysis");
     }
 
-    // Extract data for AI analysis
-    const dropProbability = parseFloat(dropChanceResult.drop_chance);
-    const currentPrice = Number(product.price ?? historyResult.history[historyResult.history.length - 1].price);
+    let recommendation = getPersistedRecommendation(product)?.recommendation;
+
+    if (!recommendation) {
+      recommendation = await computeRecommendationFromProduct(productId, product);
+      setCachedRecommendation(productId, recommendation);
+      await persistRecommendationToProduct(product, recommendation);
+    }
+
+    const dropProbability = recommendation.dropProbability;
+    const currentPrice = recommendation.currentPrice;
     const averagePrice = historyResult.average_price;
     const minPrice = historyResult.lowest_price;
     const maxPrice = historyResult.highest_price;
     const recentPrices = historyResult.history.slice(-7).map((h) => h.price);
-
-    // Determine ML verdict
-    const percentBelowAverage = ((averagePrice - currentPrice) / averagePrice) * 100;
-    let verdict;
-    if (dropProbability > 60 && percentBelowAverage > 5) {
-      verdict = "Buy Now";
-    } else if (dropProbability > 40 && percentBelowAverage > 0) {
-      verdict = "Good Time";
-    } else if (dropProbability > 20) {
-      verdict = "Wait";
-    } else {
-      verdict = "Not Ideal";
-    }
+    const verdict = recommendation.verdict;
 
     // Generate AI explanation
     const aiAnalysis = await generatePriceAnalysis({
+      productId,
       productName: product.name,
       currentPrice,
       averagePrice,
       lowestPrice: minPrice,
       highestPrice: maxPrice,
-      dropProbability: Math.round(dropProbability),
+      dropProbability,
       verdict,
       recentPrices,
     });
@@ -369,20 +480,21 @@ export const getAIAnalysis = asyncHandler(async (req, res) => {
     // Combine ML prediction with AI explanation
     const analysis = {
       verdict,
-      dropProbability: Math.round(dropProbability),
-      mlReason: `${dropProbability.toFixed(0)}% drop probability`,
+      dropProbability,
+      mlReason: recommendation.mlReason || `${dropProbability}% drop probability`,
       aiExplanation: aiAnalysis.explanation || "Unable to generate AI analysis at this time.",
       aiConfidence: aiAnalysis.confidence,
       fairRange: {
-        low: Math.floor(minPrice),
-        high: Math.ceil(maxPrice),
+        low: recommendation.fairRange?.low ?? Math.floor(minPrice),
+        high: recommendation.fairRange?.high ?? Math.ceil(maxPrice),
       },
-      currentPrice: Math.round(currentPrice),
+      currentPrice,
     };
 
     setCachedRecommendation(productId, {
       verdict: analysis.verdict,
-      reason: analysis.mlReason,
+      reason: recommendation.reason || analysis.mlReason,
+      mlReason: analysis.mlReason,
       confidence: analysis.aiConfidence || "medium",
       dropProbability: analysis.dropProbability,
       fairRange: {

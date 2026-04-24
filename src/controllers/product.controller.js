@@ -50,7 +50,10 @@ export const createProduct = asyncHandler(async (req, res, next) => {
 });
 
 export const getProducts = asyncHandler(async (req, res, next) => {
-  const products = await Product.find();
+  const products = await Product.find()
+    .select("name description price category stock productImages isFeatured ratings createdAt updatedAt")
+    .sort({ createdAt: -1 })
+    .lean();
   res.status(200).json(new ApiResponse(200, products));
 });
 
