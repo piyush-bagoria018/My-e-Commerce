@@ -416,8 +416,8 @@ export function PriceInsightsPanel({
   const normalizedInsight = liveInsight
     .replace(/lowest\s+ever/gi, "90-day low")
     .replace(/all[-\s]*time/gi, "90-day");
-  const fairLowRaw = aiAnalysis?.fairRange?.low ?? averagePrice * 0.92;
-  const fairHighRaw = aiAnalysis?.fairRange?.high ?? averagePrice * 1.08;
+  const fairLowRaw = recommendation.fairRange?.low ?? averagePrice * 0.92;
+  const fairHighRaw = recommendation.fairRange?.high ?? averagePrice * 1.08;
   const fairLow = Math.min(fairLowRaw, fairHighRaw);
   const fairHigh = Math.max(fairLowRaw, fairHighRaw);
   const domainLow = Math.min(lowestPrice, fairLow, currentPrice);

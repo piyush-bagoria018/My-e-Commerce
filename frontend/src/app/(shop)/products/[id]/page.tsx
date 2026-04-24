@@ -14,8 +14,7 @@ import { PriceInsightsPanel } from '@/components/product/PriceInsightsPanel';
 import { addToCart, getUserCart, removeFromCart } from '@/services/cart.service';
 import { getAllProducts, getProductById } from '@/services/product.service';
 import {
-  getAIAnalysis,
-  getPriceRecommendation,
+  prefetchPriceTracking,
   type PriceTrackingAIAnalysis,
 } from '@/services/price-tracking.service';
 import {
@@ -165,10 +164,7 @@ export default function ProductDetailsPage() {
 
     const preloadCoreAndAI = async () => {
       try {
-        // Warm recommendation path so popup core UI can render quickly.
-        await getPriceRecommendation(productId);
-
-        const aiResult = await getAIAnalysis(productId);
+        const { aiAnalysis: aiResult } = await prefetchPriceTracking(productId);
         if (!isCancelled) {
           setPrefetchedAIAnalysis(aiResult);
         }
