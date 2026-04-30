@@ -22,6 +22,9 @@ const spaceMono = Space_Mono({
 export const metadata: Metadata = {
   title: "StoreNova",
   description: "Customer storefront",
+   icons: {
+    icon: '/icon7.ico',
+  },
 };
 
 export default function RootLayout({
