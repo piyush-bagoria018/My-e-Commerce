@@ -459,23 +459,23 @@ export default function ProductDetailsPage() {
                   </div>
                 </>
               ) : (
-                <div className="mt-5 rounded-xl border border-border bg-surface p-2">
-                  <div className="flex items-center gap-4 text-sm">
-                    <div className="flex items-center gap-3 text-muted">
+                <div className="mt-5 rounded-xl border border-border bg-surface p-3">
+                  <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-[auto_1px_auto_1px_auto] sm:items-center sm:gap-4">
+                    <div className="flex items-center justify-between gap-3 text-muted sm:justify-start">
                       <span className="text-[11px] font-medium uppercase tracking-wide text-muted">Brand</span>
                       <span className="font-semibold text-foreground">{derivedBrand}</span>
                     </div>
 
-                    <div className="h-6 w-px bg-border/60" />
+                    <div className="hidden h-6 w-px bg-border/60 sm:block" />
 
-                    <div className="flex items-center gap-3 text-muted">
+                    <div className="flex items-center justify-between gap-3 text-muted sm:justify-start">
                       <span className="text-[11px] font-medium uppercase tracking-wide text-muted">Category</span>
                       <span className="font-semibold text-foreground">{product.category}</span>
                     </div>
 
-                    <div className="h-6 w-px bg-border/60" />
+                    <div className="hidden h-6 w-px bg-border/60 sm:block" />
 
-                    <div className="flex items-center gap-3 text-muted">
+                    <div className="flex items-center justify-between gap-3 text-muted sm:justify-start">
                       <span className="text-[11px] font-medium uppercase tracking-wide text-muted">Stock</span>
                       <span className="font-semibold text-foreground">{product.stock}</span>
                     </div>
