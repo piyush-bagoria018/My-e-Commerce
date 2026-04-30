@@ -317,15 +317,9 @@ export default function ProductDetailsPage() {
   const mainImage = images[selectedImageIndex] || '';
   const inStock = product.stock > 0;
   const reviewsCount = Math.max(8, Math.round((product.ratings || 0) * 32));
-  // Determine if product has variants (size/color options)
-  // Priority: stored hasVariants field > smart category/name detection
-  const isClothingKeyword = /cloth|shirt|jeans|dress|kurta|top|saree|skirt|jacket|hoodie|pant|trouser|tee|polo/i.test(
-    `${product.category} ${product.name}`
-  );
-  const isNonVariantCategory = /laptop|phone|gaming|electronics|watch|smarthome|gadget|appliance|camera|headphone|speaker|router|monitor|keyboard|mouse|console|tablet|sports|furniture|bag|backpack|wallet|furniture/i.test(
-    product.category
-  );
-  const hasVariants = product.hasVariants ?? (isClothingKeyword && !isNonVariantCategory);
+  const hasVariants =
+    /clothes?/i.test(product.category) ||
+    /\b(cloth|shirt|jeans|dress|kurta|top|saree|skirt|jacket|hoodie|pant|trouser|tee|polo)\b/i.test(product.name);
   const derivedBrand = (product as any).brand || product.name.split(' ')[0];
 
   return (
