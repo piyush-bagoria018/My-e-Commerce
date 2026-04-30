@@ -203,20 +203,16 @@ export default function ProductDetailsPage() {
 
     try {
       setAddingToCart(true);
-      setActionMessage('');
 
       if (isInCart) {
         await removeFromCart(product._id);
         setIsInCart(false);
-        setActionMessage('Removed from cart successfully.');
       } else {
         await addToCart({ productId: product._id, quantity });
         setIsInCart(true);
-        setActionMessage('Added to cart successfully.');
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update cart';
-      setActionMessage(message);
+      // Handle error silently
     } finally {
       setAddingToCart(false);
     }
@@ -232,7 +228,6 @@ export default function ProductDetailsPage() {
 
     try {
       setAddingToCart(true);
-      setActionMessage('');
 
       if (!isInCart) {
         await addToCart({ productId: product._id, quantity });
@@ -240,8 +235,7 @@ export default function ProductDetailsPage() {
       }
       router.push('/checkout');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to add product to cart';
-      setActionMessage(message);
+      // Handle error silently
     } finally {
       setAddingToCart(false);
     }
@@ -257,20 +251,16 @@ export default function ProductDetailsPage() {
 
     try {
       setAddingToCart(true);
-      setActionMessage('');
 
       if (isWishlisted) {
         await removeFromWishlist(product._id);
         setIsWishlisted(false);
-        setActionMessage('Removed from wishlist successfully.');
       } else {
         await addToWishlist(product._id);
         setIsWishlisted(true);
-        setActionMessage('Added to wishlist successfully.');
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update wishlist';
-      setActionMessage(message);
+      // Handle error silently
     } finally {
       setAddingToCart(false);
     }
@@ -327,6 +317,16 @@ export default function ProductDetailsPage() {
   const mainImage = images[selectedImageIndex] || '';
   const inStock = product.stock > 0;
   const reviewsCount = Math.max(8, Math.round((product.ratings || 0) * 32));
+  // Determine if product has variants (size/color options)
+  // Priority: stored hasVariants field > smart category/name detection
+  const isClothingKeyword = /cloth|shirt|jeans|dress|kurta|top|saree|skirt|jacket|hoodie|pant|trouser|tee|polo/i.test(
+    `${product.category} ${product.name}`
+  );
+  const isNonVariantCategory = /laptop|phone|gaming|electronics|watch|smarthome|gadget|appliance|camera|headphone|speaker|router|monitor|keyboard|mouse|console|tablet|sports|furniture|bag|backpack|wallet|furniture/i.test(
+    product.category
+  );
+  const hasVariants = product.hasVariants ?? (isClothingKeyword && !isNonVariantCategory);
+  const derivedBrand = (product as any).brand || product.name.split(' ')[0];
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -424,43 +424,70 @@ export default function ProductDetailsPage() {
 
               <p className="mt-4 border-b border-border pb-6 text-sm leading-relaxed text-muted">{product.description}</p>
 
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <p className="min-w-16 text-sm font-semibold">Colours:</p>
-                <div className="flex items-center gap-2">
-                  {colorOptions.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => setSelectedColor(color)}
-                      className={`h-6 w-6 rounded-full border-2 transition ${
-                        selectedColor === color ? 'border-foreground' : 'border-transparent'
-                      }`}
-                      style={{ backgroundColor: color }}
-                      aria-label={`Select colour ${color}`}
-                    />
-                  ))}
-                </div>
-              </div>
+              {hasVariants ? (
+                <>
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <p className="min-w-16 text-sm font-semibold">Colours:</p>
+                    <div className="flex items-center gap-2">
+                      {colorOptions.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setSelectedColor(color)}
+                          className={`h-6 w-6 rounded-full border-2 transition ${
+                            selectedColor === color ? 'border-foreground' : 'border-transparent'
+                          }`}
+                          style={{ backgroundColor: color }}
+                          aria-label={`Select colour ${color}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <p className="min-w-16 text-sm font-semibold">Size:</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {sizeOptions.map((size) => (
-                    <button
-                      key={size}
-                      type="button"
-                      onClick={() => setSelectedSize(size)}
-                      className={`rounded-md border px-3 py-1 text-xs font-semibold transition sm:text-sm ${
-                        selectedSize === size
-                          ? 'border-primary bg-primary text-white'
-                          : 'border-border bg-surface hover:border-primary/50'
-                      }`}
-                    >
-                      {size}
-                    </button>
-                  ))}
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <p className="min-w-16 text-sm font-semibold">Size:</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {sizeOptions.map((size) => (
+                        <button
+                          key={size}
+                          type="button"
+                          onClick={() => setSelectedSize(size)}
+                          className={`rounded-md border px-3 py-1 text-xs font-semibold transition sm:text-sm ${
+                            selectedSize === size
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-border bg-surface hover:border-primary/50'
+                          }`}
+                        >
+                          {size}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="mt-5 rounded-xl border border-border bg-surface p-2">
+                  <div className="flex items-center gap-4 text-sm">
+                    <div className="flex items-center gap-3 text-muted">
+                      <span className="text-[11px] font-medium uppercase tracking-wide text-muted">Brand</span>
+                      <span className="font-semibold text-foreground">{derivedBrand}</span>
+                    </div>
+
+                    <div className="h-6 w-px bg-border/60" />
+
+                    <div className="flex items-center gap-3 text-muted">
+                      <span className="text-[11px] font-medium uppercase tracking-wide text-muted">Category</span>
+                      <span className="font-semibold text-foreground">{product.category}</span>
+                    </div>
+
+                    <div className="h-6 w-px bg-border/60" />
+
+                    <div className="flex items-center gap-3 text-muted">
+                      <span className="text-[11px] font-medium uppercase tracking-wide text-muted">Stock</span>
+                      <span className="font-semibold text-foreground">{product.stock}</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <div className="inline-flex items-center rounded-md border border-border bg-surface">
@@ -517,7 +544,7 @@ export default function ProductDetailsPage() {
                 </button>
               </div>
 
-              {actionMessage ? <p className="mt-3 text-xs text-primary">{actionMessage}</p> : null}
+
 
               <div className="mt-6 overflow-hidden rounded-xl border border-border bg-surface">
                 <div className="flex items-start gap-3 border-b border-border px-4 py-4">

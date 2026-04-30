@@ -20,7 +20,7 @@ const spaceMono = Space_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "My eCommerce",
+  title: "StoreNova",
   description: "Customer storefront",
 };
 

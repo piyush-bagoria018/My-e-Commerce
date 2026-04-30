@@ -36,6 +36,10 @@ const productSchema = new mongoose.Schema({
     productImages: [{
         type: String,
     }],
+    hasVariants: {
+        type: Boolean,
+        default: false,
+    },
     isFeatured: {
         type: Boolean,
         default: false

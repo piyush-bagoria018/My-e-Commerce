@@ -6,6 +6,7 @@ export type Product = {
 	category: string;
 	stock: number;
 	productImages: string[];
+	hasVariants?: boolean;
 	isFeatured: boolean;
 	ratings: number;
 	createdAt?: string;
