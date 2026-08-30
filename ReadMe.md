@@ -377,6 +377,30 @@ The repository is currently structured for separate frontend and backend deploym
 - The frontend uses cached and prefetched requests to reduce duplicate price-tracking calls.
 - No automated test suite is configured in the repository scripts.
 
+## Continuous Integration (CI)
+
+A basic GitHub Actions workflow has been added at `.github/workflows/ci.yml`.
+
+What it runs:
+- Installs dependencies for the `frontend` folder
+- Runs `npm run lint`
+- Runs TypeScript checks with `npx tsc --noEmit`
+- Runs `npm run build` (a smoke build for Next.js)
+
+This workflow is triggered on `pull_request` and on `push` to `main`.
+
+How to add a status badge to this README:
+
+1. Replace `<OWNER>` and `<REPO>` in the URL below with your GitHub user/org and repository name.
+
+```markdown
+![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)
+```
+
+2. Commit the README change and push — GitHub will render the badge once the repo exists on GitHub and the workflow has run at least once.
+
+Branch protection (recommended): enable a rule for `main` requiring the `CI` workflow to pass before merging. This ensures CD (Vercel/DigitalOcean) only deploys code that passed CI.
+
 ## Contributing
 
 1. Create a feature branch.
