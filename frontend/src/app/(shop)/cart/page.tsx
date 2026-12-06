@@ -103,10 +103,11 @@ export default function CartPage() {
     [cartRows]
   );
 
-  const handleQuantityChange = (productId: string, next: number) => {
+  const handleQuantityChange = (productId: string, next: number, maxStock: number) => {
+    const cap = Math.max(1, Math.min(maxStock || 10, 20));
     setQuantities((prev) => ({
       ...prev,
-      [productId]: Math.max(1, Math.min(10, next)),
+      [productId]: Math.max(1, Math.min(cap, next)),
     }));
   };
 
@@ -240,12 +241,21 @@ export default function CartPage() {
                         <select
                           value={row.quantity}
                           onChange={(event) =>
-                            handleQuantityChange(row.product._id, Number(event.target.value))
+                            handleQuantityChange(
+                              row.product._id,
+                              Number(event.target.value),
+                              row.product.stock
+                            )
                           }
                           className="h-10 rounded-md border border-border bg-white px-3 text-sm outline-none focus:border-primary"
                           disabled={updating}
                         >
-                          {Array.from({ length: 10 }).map((_, idx) => {
+                          {Array.from({
+                            length: Math.max(
+                              row.quantity,
+                              Math.min(row.product.stock || 10, 20)
+                            ),
+                          }).map((_, idx) => {
                             const value = idx + 1;
                             return (
                               <option key={`${row.product._id}-${value}`} value={value}>

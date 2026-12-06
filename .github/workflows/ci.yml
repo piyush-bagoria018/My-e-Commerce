@@ -16,11 +16,12 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
         working-directory: frontend
 
       - name: Lint
@@ -45,19 +46,15 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
+          cache-dependency-path: package-lock.json
 
       - name: Install root dependencies
-        run: npm install
+        run: npm ci
 
       - name: Node syntax check
-        run: |
-          if [ -d src ]; then
-            find src -name '*.js' -print0 | xargs -0 -n1 node --check
-          else
-            echo 'No src directory; skipping syntax check'
-          fi
+        run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
 
-      - name: Optional lint (no-op if not configured)
-        run: npm run lint || echo 'No lint script for backend'
+      - name: Run automated security & API tests
+        run: npm test

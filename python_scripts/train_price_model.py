@@ -1,19 +1,26 @@
-import pandas as pd
-import numpy as np
-from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import train_test_split
-import pickle
-from pymongo import MongoClient
-from dotenv import load_dotenv
+import json
 import os
+import pickle
+import numpy as np
+import pandas as pd
+from dotenv import load_dotenv
+from pymongo import MongoClient
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import precision_score, recall_score, roc_auc_score, f1_score
 
-# Load environment variables
 load_dotenv()
 
-# Connect to MongoDB
 client = MongoClient(os.getenv("MONGODB_URL"))
 db = client["ConnectDB"]
 products_collection = db["products"]
+
+FEATURE_COLUMNS = [
+    "price_vs_average",
+    "price_vs_low",
+    "price_vs_high",
+    "trend",
+    "volatility",
+]
 
 
 def safe_float(value, default=0.0):
@@ -50,49 +57,88 @@ def build_feature_row(previous_prices, current_price):
         "volatility": volatility,
     }
 
-# Fetch real data from MongoDB
+
 def fetch_training_data():
+    """Build chronologically ordered training rows (no future leakage)."""
     products = products_collection.find({}, {"priceHistory": 1})
-    data = []
+    rows = []
+
     for product in products:
         price_history = product.get("priceHistory", [])
         if len(price_history) > 2:
-            normalized_history = [safe_float(entry.get("price")) for entry in price_history]
+            sorted_entries = sorted(
+                price_history,
+                key=lambda entry: str(entry.get("date", "")),
+            )
+            normalized_history = [
+                safe_float(entry.get("price")) for entry in sorted_entries
+            ]
 
-            # Predict whether the NEXT price point drops below the current point.
             for i in range(1, len(normalized_history) - 1):
                 current_price = normalized_history[i]
                 next_price = normalized_history[i + 1]
                 previous_prices = normalized_history[:i]
 
-                feature_row = build_feature_row(previous_prices, current_price)
-                feature_row["drop_chance"] = 1 if next_price < current_price else 0
-                data.append(feature_row)
+                row = build_feature_row(previous_prices, current_price)
+                row["drop_chance"] = 1 if next_price < current_price else 0
+                row["event_date"] = str(sorted_entries[i].get("date", ""))
+                rows.append(row)
 
-    return pd.DataFrame(data)
+    df = pd.DataFrame(rows)
+    if not df.empty:
+        df = df.sort_values("event_date").reset_index(drop=True)
+    return df
 
-# Fetch data
-df = fetch_training_data()
 
-if df.empty:
-    raise ValueError("Not enough price history data to train the model.")
+if __name__ == "__main__":
+    df = fetch_training_data()
+    if df.empty or len(df) < 10:
+        raise ValueError("Not enough price history data to train the model.")
 
-# Features and target
-X = df[["price_vs_average", "price_vs_low", "price_vs_high", "trend", "volatility"]]
-y = df["drop_chance"]
+    # Chronological 80/20 split prevents temporal data leakage
+    split_idx = int(len(df) * 0.8)
+    train_df = df.iloc[:split_idx]
+    test_df = df.iloc[split_idx:]
 
-# Split the data
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    X_train, y_train = train_df[FEATURE_COLUMNS], train_df["drop_chance"]
+    X_test, y_test = test_df[FEATURE_COLUMNS], test_df["drop_chance"]
 
-# Train the model
-model = LogisticRegression(max_iter=1000)
-model.fit(X_train, y_train)
+    model = LogisticRegression(max_iter=1000, class_weight="balanced")
+    model.fit(X_train, y_train)
 
-# Save the model
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(SCRIPT_DIR, "price_drop_model.pkl")
+    y_pred = model.predict(X_test)
+    y_proba = model.predict_proba(X_test)[:, 1]
 
-with open(MODEL_PATH, "wb") as file:
-    pickle.dump(model, file)
+    metrics = {
+        "train_samples": int(len(train_df)),
+        "test_samples": int(len(test_df)),
+        "precision": round(float(precision_score(y_test, y_pred, zero_division=0)), 4),
+        "recall": round(float(recall_score(y_test, y_pred, zero_division=0)), 4),
+        "f1": round(float(f1_score(y_test, y_pred, zero_division=0)), 4),
+        "roc_auc": round(
+            float(roc_auc_score(y_test, y_proba)) if len(set(y_test)) > 1 else 0.0,
+            4,
+        ),
+    }
 
-print("Model trained and saved successfully!")
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    model_path = os.path.join(script_dir, "price_drop_model.pkl")
+    weights_path = os.path.join(script_dir, "price_drop_weights.json")
+
+    with open(model_path, "wb") as file:
+        pickle.dump(model, file)
+
+    # Export portable linear weights so Node.js can run <2ms inference without spawning Python
+    with open(weights_path, "w", encoding="utf-8") as file:
+        json.dump(
+            {
+                "features": FEATURE_COLUMNS,
+                "coef": [float(c) for c in model.coef_[0]],
+                "intercept": float(model.intercept_[0]),
+                "metrics": metrics,
+            },
+            file,
+            indent=2,
+        )
+
+    print("Model trained with chronological split:", json.dumps(metrics))

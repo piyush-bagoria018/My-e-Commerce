@@ -65,7 +65,7 @@ export default function ProfilePage() {
     const nextZipCode = zipCode.trim();
 
     const hasAddress = Boolean(
-      nextStreet || nextCity || nextState || nextCountry || nextZipCode
+      nextStreet || nextCity || nextState || nextZipCode
     );
 
     if (!nextFullname && !nextEmail && !nextPhone && !hasAddress) {

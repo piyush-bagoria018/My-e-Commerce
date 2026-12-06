@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiRequest } from "@/config/api";
+import { apiRequest } from "@/config/api";
 import type { Product } from "@/types/product";
 import type { Order } from "@/types/order";
 
@@ -13,6 +13,7 @@ export type AdminUser = {
 
 export type AdminOrder = Omit<Order, "user"> & {
   user:
+    | null
     | string
     | {
         _id: string;
@@ -30,13 +31,6 @@ export type AdminProductInput = {
   stock: number;
   isFeatured?: boolean;
   ratings: number;
-};
-
-type ApiEnvelope<T> = {
-  statuscode: number;
-  data: T;
-  message: string;
-  success: boolean;
 };
 
 function appendProductFields(formData: FormData, input: AdminProductInput) {
@@ -66,19 +60,10 @@ async function sendProductForm(
     formData.append("productImages", image);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  return apiRequest<Product>(path, {
     method,
-    credentials: "include",
     body: formData,
   });
-
-  const payload = (await response.json()) as ApiEnvelope<Product>;
-
-  if (!response.ok || !payload.success) {
-    throw new Error(payload.message || "Admin product request failed");
-  }
-
-  return payload.data;
 }
 
 export async function getAdminUsers(): Promise<AdminUser[]> {
@@ -105,7 +90,12 @@ export async function updateAdminProduct(
   input: AdminProductInput,
   images: File[] = []
 ): Promise<Product> {
-  return sendProductForm(`/admin/updateProduct/${productId}`, "PUT", input, images);
+  return sendProductForm(
+    `/admin/updateProduct/${productId}`,
+    "PUT",
+    input,
+    images
+  );
 }
 
 export async function deleteAdminProduct(productId: string): Promise<void> {

@@ -207,12 +207,16 @@ export default function ProductDetailsPage() {
       if (isInCart) {
         await removeFromCart(product._id);
         setIsInCart(false);
+        setActionMessage('Removed from cart.');
       } else {
         await addToCart({ productId: product._id, quantity });
         setIsInCart(true);
+        setActionMessage('Added to cart.');
       }
     } catch (err) {
-      // Handle error silently
+      setActionMessage(
+        err instanceof Error ? err.message : 'Failed to update cart.'
+      );
     } finally {
       setAddingToCart(false);
     }
@@ -228,6 +232,7 @@ export default function ProductDetailsPage() {
 
     try {
       setAddingToCart(true);
+      setActionMessage('');
 
       if (!isInCart) {
         await addToCart({ productId: product._id, quantity });
@@ -235,7 +240,9 @@ export default function ProductDetailsPage() {
       }
       router.push('/checkout');
     } catch (err) {
-      // Handle error silently
+      setActionMessage(
+        err instanceof Error ? err.message : 'Failed to proceed to checkout.'
+      );
     } finally {
       setAddingToCart(false);
     }
@@ -251,16 +258,21 @@ export default function ProductDetailsPage() {
 
     try {
       setAddingToCart(true);
+      setActionMessage('');
 
       if (isWishlisted) {
         await removeFromWishlist(product._id);
         setIsWishlisted(false);
+        setActionMessage('Removed from wishlist.');
       } else {
         await addToWishlist(product._id);
         setIsWishlisted(true);
+        setActionMessage('Saved to wishlist.');
       }
     } catch (err) {
-      // Handle error silently
+      setActionMessage(
+        err instanceof Error ? err.message : 'Failed to update wishlist.'
+      );
     } finally {
       setAddingToCart(false);
     }
@@ -320,7 +332,9 @@ export default function ProductDetailsPage() {
   const hasVariants =
     /clothes?/i.test(product.category) ||
     /\b(cloth|shirt|jeans|dress|kurta|top|saree|skirt|jacket|hoodie|pant|trouser|tee|polo)\b/i.test(product.name);
-  const derivedBrand = (product as any).brand || product.name.split(' ')[0];
+  const derivedBrand =
+    (product as Product & { brand?: string }).brand ||
+    product.name.split(' ')[0];
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -509,16 +523,16 @@ export default function ProductDetailsPage() {
                 <button
                   type="button"
                   onClick={handleAddToCart}
-                  disabled={!inStock}
+                  disabled={addingToCart || !inStock}
                   className="rounded-md border border-border bg-surface px-6 py-2.5 text-sm font-semibold text-foreground transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:text-muted"
                 >
                   {isInCart ? 'Remove from Cart' : 'Add to Cart'}
                 </button>
 
-               <button
+                <button
                   type="button"
                   onClick={handleBuyNow}
-                  disabled={!inStock}
+                  disabled={addingToCart || !inStock}
                   className="rounded-md bg-primary px-7 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-strong disabled:cursor-not-allowed disabled:bg-gray-400"
                 >
                   Buy Now
@@ -527,7 +541,8 @@ export default function ProductDetailsPage() {
                 <button
                   type="button"
                   onClick={handleToggleWishlist}
-                  className={`grid h-11 w-11 place-items-center rounded-md border transition ${
+                  disabled={addingToCart}
+                  className={`grid h-11 w-11 place-items-center rounded-md border transition disabled:cursor-not-allowed disabled:opacity-60 ${
                     isWishlisted
                       ? 'border-primary bg-primary text-white'
                       : 'border-border bg-surface text-foreground hover:border-primary hover:text-primary'
@@ -537,6 +552,10 @@ export default function ProductDetailsPage() {
                   <HeartIcon />
                 </button>
               </div>
+
+              {actionMessage ? (
+                <p className="mt-3 text-xs font-medium text-primary">{actionMessage}</p>
+              ) : null}
 
 
 

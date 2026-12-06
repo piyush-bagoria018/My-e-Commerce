@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Container } from "../common/Container";
 
@@ -19,14 +20,21 @@ function calcTime(target: number): Time {
   };
 }
 
+const INITIAL_TIME: Time = {
+  days: "05",
+  hours: "23",
+  minutes: "59",
+  seconds: "35",
+};
+
 export function FeaturedDealSection() {
-  const [target] = useState(() => Date.now() + DEAL_DURATION_MS);
-  const [time, setTime] = useState<Time>(() => calcTime(target));
+  const [time, setTime] = useState<Time>(INITIAL_TIME);
 
   useEffect(() => {
+    const target = Date.now() + DEAL_DURATION_MS;
     const t = setInterval(() => setTime(calcTime(target)), 1000);
     return () => clearInterval(t);
-  }, [target]);
+  }, []);
 
   const units = [
     { label: "Days", value: time.days },
@@ -80,9 +88,12 @@ export function FeaturedDealSection() {
                 ))}
               </div>
 
-              <button className="mt-8 rounded-full bg-accent px-7 py-3 text-sm font-semibold text-white transition hover:bg-[#21867a]">
+              <Link
+                href="/products"
+                className="mt-8 inline-block rounded-full bg-accent px-7 py-3 text-sm font-semibold text-white transition hover:bg-[#21867a]"
+              >
                 Buy Now →
-              </button>
+              </Link>
             </div>
 
             {/* RIGHT — kept intentionally lightweight because the product visual lives in background artwork */}

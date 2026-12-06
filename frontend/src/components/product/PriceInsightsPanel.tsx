@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CategoryScale,
   Chart as ChartJS,
@@ -133,8 +133,10 @@ export function PriceInsightsPanel({
   const [range, setRange] = useState<RangeFilter>("90d");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const initialAIAnalysisRef = useRef(initialAIAnalysis);
 
   useEffect(() => {
+    initialAIAnalysisRef.current = initialAIAnalysis;
     if (initialAIAnalysis) {
       setAiAnalysis(initialAIAnalysis);
       setIsAIAnalysisLoading(false);
@@ -320,7 +322,7 @@ export function PriceInsightsPanel({
           );
         }
 
-        if (!initialAIAnalysis) {
+        if (!initialAIAnalysisRef.current) {
           if (!isCancelled) {
             setIsAIAnalysisLoading(true);
           }
@@ -491,8 +493,18 @@ export function PriceInsightsPanel({
               >
                 {recommendation.verdict}
               </span>
-              <span className="rounded-full border border-[#f2d3bd]/25 bg-[#f7eadf] px-4 py-1.5 text-xs font-semibold text-[#8d5d2b]">
-                {Math.abs(priceVsAverage).toFixed(0)}% off average
+              <span
+                className={`rounded-full border px-4 py-1.5 text-xs font-semibold ${
+                  priceVsAverage <= 0
+                    ? "border-[#78cbb6]/30 bg-[#dff5ee] text-[#1f5449]"
+                    : "border-[#f28b82]/30 bg-[#fce8e6] text-[#9b2c2c]"
+                }`}
+              >
+                {Math.abs(priceVsAverage) < 0.5
+                  ? "At 90d average"
+                  : priceVsAverage < 0
+                    ? `${Math.abs(priceVsAverage).toFixed(0)}% below average`
+                    : `${priceVsAverage.toFixed(0)}% above average`}
               </span>
             </div>
           </div>

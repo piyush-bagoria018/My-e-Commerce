@@ -546,14 +546,14 @@ export default function AdminPage() {
                     <div className="mt-6 space-y-3 md:hidden">
                       {orders.map((item) => {
                         const orderUser = item.user as AdminOrder["user"];
-                        const customer =
-                          typeof orderUser === "string"
+                        const customer = !orderUser
+                          ? "Deleted user"
+                          : typeof orderUser === "string"
                             ? orderUser
-                            :
-                                orderUser.fullname ||
-                                orderUser.email ||
-                                orderUser.phone ||
-                                orderUser._id;
+                            : orderUser.fullname ||
+                              orderUser.email ||
+                              orderUser.phone ||
+                              orderUser._id;
 
                         return (
                           <article key={`mobile-order-${item._id}`} className="rounded-xl border border-border bg-white p-4">
@@ -596,14 +596,14 @@ export default function AdminPage() {
                       <tbody>
                         {orders.map((item) => {
                           const orderUser = item.user as AdminOrder["user"];
-                          const customer =
-                            typeof orderUser === "string"
+                          const customer = !orderUser
+                            ? "Deleted user"
+                            : typeof orderUser === "string"
                               ? orderUser
-                              :
-                                  orderUser.fullname ||
-                                  orderUser.email ||
-                                  orderUser.phone ||
-                                  orderUser._id;
+                              : orderUser.fullname ||
+                                orderUser.email ||
+                                orderUser.phone ||
+                                orderUser._id;
 
                           return (
                             <tr key={item._id} className="border-t border-border">

@@ -42,23 +42,30 @@ function getCountdownValue(targetTime: number): CountdownValue {
   };
 }
 
+const INITIAL_COUNTDOWN: CountdownValue = {
+  days: "01",
+  hours: "05",
+  minutes: "19",
+  seconds: "56",
+};
+
 export function FlashSalesSection() {
   const router = useRouter();
   const { isAuthenticated, isLoading } = useAuth();
-  const [targetTime] = useState(() => Date.now() + SALE_DURATION_MS);
-  const [timer, setTimer] = useState<CountdownValue>(() => getCountdownValue(targetTime));
+  const [timer, setTimer] = useState<CountdownValue>(INITIAL_COUNTDOWN);
   const [products, setProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
 
   useEffect(() => {
+    const targetTime = Date.now() + SALE_DURATION_MS;
     const interval = setInterval(() => {
       setTimer(getCountdownValue(targetTime));
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [targetTime]);
+  }, []);
 
   useEffect(() => {
     const loadProducts = async () => {
@@ -110,6 +117,8 @@ export function FlashSalesSection() {
         await addToWishlist(productId);
         setWishlistIds((prev) => [...prev, productId]);
       }
+    } catch {
+      // Ignore transient wishlist toggle failures in homepage carousel
     } finally {
       setBusyProductId(null);
     }

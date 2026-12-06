@@ -14,6 +14,7 @@ import {
   logoutUser,
   type CurrentUser,
 } from "@/services/auth.service";
+import { clearWishlistCache } from "@/services/wishlist.service";
 
 type AuthContextValue = {
   user: CurrentUser | null;
@@ -31,15 +32,21 @@ type AuthProviderProps = {
 };
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [user, setUserState] = useState<CurrentUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const setUser = useCallback((nextUser: CurrentUser | null) => {
+    clearWishlistCache();
+    setUserState(nextUser);
+  }, []);
 
   const refreshUser = useCallback(async () => {
     try {
       const me = await getCurrentUser();
-      setUser(me);
+      setUserState(me);
     } catch {
-      setUser(null);
+      clearWishlistCache();
+      setUserState(null);
     }
   }, []);
 
@@ -49,7 +56,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } catch {
       // Clear local auth state even if API logout fails.
     } finally {
-      setUser(null);
+      clearWishlistCache();
+      setUserState(null);
     }
   }, []);
 
@@ -59,9 +67,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const bootstrapAuth = async () => {
       try {
         const me = await getCurrentUser();
-        if (isActive) setUser(me);
+        if (isActive) setUserState(me);
       } catch {
-        if (isActive) setUser(null);
+        if (isActive) {
+          clearWishlistCache();
+          setUserState(null);
+        }
       } finally {
         if (isActive) setIsLoading(false);
       }
@@ -83,7 +94,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       refreshUser,
       logout,
     }),
-    [user, isLoading, refreshUser, logout]
+    [user, isLoading, setUser, refreshUser, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

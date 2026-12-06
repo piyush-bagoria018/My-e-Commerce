@@ -1,9 +1,16 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
-const geminiApiKey = process.env.GEMINI_API_KEY;
-const geminiClient = geminiApiKey ? new GoogleGenerativeAI(geminiApiKey) : null;
+let geminiClient = null;
 const PRICE_ANALYSIS_CACHE_TTL = 3600000;
 const priceAnalysisCache = new Map();
+
+function getGeminiClient() {
+  if (geminiClient) return geminiClient;
+  const geminiApiKey = process.env.GEMINI_API_KEY;
+  if (!geminiApiKey) return null;
+  geminiClient = new GoogleGenerativeAI(geminiApiKey);
+  return geminiClient;
+}
 
 function buildFallbackExplanation({ verdict, currentPrice, averagePrice }) {
   if (verdict === "Buy Now") {
@@ -18,20 +25,6 @@ function buildFallbackExplanation({ verdict, currentPrice, averagePrice }) {
   return "Current price is not attractive versus recent history; wait for a better drop.";
 }
 
-/**
- * Generate AI-powered price analysis explanation
- * @param {Object} data - Analysis data
- * @param {string} data.productId - Product ID used for caching
- * @param {string} data.productName - Product name
- * @param {number} data.currentPrice - Current price
- * @param {number} data.averagePrice - Average price from history
- * @param {number} data.lowestPrice - Lowest price in history
- * @param {number} data.highestPrice - Highest price in history
- * @param {number} data.dropProbability - ML-predicted drop probability (0-100)
- * @param {string} data.verdict - ML verdict (Buy Now, Good Time, Wait, Not Ideal)
- * @param {Array} data.recentPrices - Last 7 prices for trend analysis
- * @returns {Promise<string>} AI-generated explanation
- */
 export async function generatePriceAnalysis(data) {
   try {
     const {
@@ -56,7 +49,6 @@ export async function generatePriceAnalysis(data) {
       }
     }
 
-    // Calculate trend
     const priceChange =
       recentPrices.length >= 2
         ? recentPrices[recentPrices.length - 1] - recentPrices[0]
@@ -65,11 +57,11 @@ export async function generatePriceAnalysis(data) {
     const trend =
       priceChange > 0 ? "rising" : priceChange < 0 ? "falling" : "stable";
 
-    if (!geminiClient) {
+    const client = getGeminiClient();
+    if (!client) {
       throw new Error("GEMINI_API_KEY is missing");
     }
 
-    // Build context for Gemini
     const analysisContext = `
 Product: ${productName}
 Current Price: Rs ${currentPrice}
@@ -87,10 +79,7 @@ Savings vs Low: Rs ${(lowestPrice - currentPrice).toFixed(0)}
 
 ${analysisContext}
 
-Respond with ONLY a single sentence (no more than 20 words) explaining the buying recommendation. Do not use markdown, bullets, or extra lines. Examples:
-- "This is 12% below average—last time it was this low was in January."
-- "Price is historically high right now; wait for weekend sales."
-- "Sweet spot! Lowest in 60 days, typically rises in spring."
+Respond with ONLY a single sentence (no more than 20 words) explaining the buying recommendation. Do not use markdown, bullets, or extra lines.
 
 STRICT RULES:
 - Never say "highest price ever" or "lowest price ever"
@@ -100,7 +89,7 @@ STRICT RULES:
 - Keep response under 20 words
 - Be factual, not dramatic`;
 
-    const model = geminiClient.getGenerativeModel({
+    const model = client.getGenerativeModel({
       model: "gemini-2.5-flash",
     });
     const result = await model.generateContent(prompt);
@@ -128,7 +117,6 @@ STRICT RULES:
   } catch (error) {
     console.error("[AI ANALYSIS] Error generating analysis:", error.message);
 
-    // Fallback explanation based on ML verdict
     return {
       success: false,
       explanation: buildFallbackExplanation(data),

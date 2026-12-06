@@ -1,6 +1,10 @@
 import express from "express";
-import { addToWishlist, removeFromWishlist, getWishlist } from "../controllers/wishlist.controller.js";
-import { verifyJWT } from "../middlewares/auth.middlerware.js";
+import {
+  addToWishlist,
+  removeFromWishlist,
+  getWishlist,
+} from "../controllers/wishlist.controller.js";
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
 

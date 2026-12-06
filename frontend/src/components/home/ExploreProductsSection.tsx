@@ -72,6 +72,8 @@ export function ExploreProductsSection() {
         await addToWishlist(productId);
         setWishlistIds((prev) => [...prev, productId]);
       }
+    } catch {
+      // Ignore transient wishlist toggle failures in homepage grid
     } finally {
       setBusyProductId(null);
     }

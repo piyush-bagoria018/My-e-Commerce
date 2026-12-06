@@ -54,6 +54,10 @@ export default function CheckoutPage() {
   const [loadingCart, setLoadingCart] = useState(true);
   const [form, setForm] = useState<CheckoutForm>(initialForm);
   const [placingOrder, setPlacingOrder] = useState(false);
+  const [pendingOrder, setPendingOrder] = useState<{
+    _id: string;
+    totalPrice: number;
+  } | null>(null);
   const [message, setMessage] = useState("");
 
   const loadRazorpayScript = async () => {
@@ -222,25 +226,38 @@ export default function CheckoutPage() {
       setPlacingOrder(true);
       setMessage("");
 
-      const order = await createOrder({
-        orderItems: cartItems.map((item) => ({
-          product: item.product._id,
-          quantity: item.quantity,
-        })),
-        shippingAddress: {
-          address: form.address.trim(),
-          city: form.city.trim(),
-          postalCode: form.postalCode.trim(),
-          country: form.country.trim(),
-        },
-        paymentMethod: form.paymentMethod,
-      });
+      const order =
+        form.paymentMethod === "razorpay" && pendingOrder
+          ? pendingOrder
+          : await createOrder({
+              orderItems: cartItems.map((item) => ({
+                product: item.product._id,
+                quantity: item.quantity,
+              })),
+              shippingAddress: {
+                address: form.address.trim(),
+                city: form.city.trim(),
+                postalCode: form.postalCode.trim(),
+                country: form.country.trim(),
+              },
+              paymentMethod: form.paymentMethod,
+            });
 
       if (form.paymentMethod === "cod") {
+        setPendingOrder(null);
         await clearCartAfterSuccessfulOrder();
         setMessage("Order placed successfully.");
         router.push(`/dashboard/orders`);
         router.refresh();
+        return;
+      }
+
+      setPendingOrder({ _id: order._id, totalPrice: order.totalPrice });
+
+      if (!process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
+        setMessage(
+          "Online payment key is not configured. Your order was saved — you can pay from Order Details."
+        );
         return;
       }
 
@@ -251,14 +268,20 @@ export default function CheckoutPage() {
       }
 
       const razorpayOrder = await createRazorpayOrder(order._id);
-      const paymentResult = await openRazorpayCheckout(razorpayOrder, order.totalPrice);
+      const paymentResult = await openRazorpayCheckout(
+        razorpayOrder,
+        order.totalPrice
+      );
 
       if (!paymentResult) {
-        setMessage("Payment was cancelled or failed. You can retry from checkout.");
+        setMessage(
+          "Payment was cancelled or failed. Click Place Order again to retry payment for the same order."
+        );
         return;
       }
 
       await verifyRazorpayPayment(paymentResult);
+      setPendingOrder(null);
       await clearCartAfterSuccessfulOrder();
       setMessage("Payment successful and order placed.");
       router.push("/dashboard/orders");

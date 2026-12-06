@@ -11,12 +11,13 @@ const alertSchema = new mongoose.Schema(
       type: String,
       required: true,
       lowercase: true,
-      match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, "Please provide a valid email"],
+      trim: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please provide a valid email"],
     },
     targetPrice: {
       type: Number,
       required: true,
-      min: 0,
+      min: 1,
     },
     notified: {
       type: Boolean,

@@ -130,13 +130,6 @@ export function RegisterForm() {
           {submitting ? "Creating account..." : "Create Account"}
         </button>
 
-        <button
-          type="button"
-          className="h-12 w-full rounded-md border border-border bg-white text-sm font-medium text-foreground transition hover:border-foreground"
-        >
-          Sign up with Google
-        </button>
-
         <p className="pt-1 text-center text-sm text-muted">
           Already have account?{" "}
           <Link href="/login" className="font-semibold text-foreground underline underline-offset-2">

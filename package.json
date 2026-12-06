@@ -1,12 +1,13 @@
 {
-  "name": "advance-backend",
+  "name": "storenova-backend",
   "version": "1.0.0",
-  "description": "Learning Advance Backend",
-  "main": "index.js",
+  "description": "StoreNova full-stack e-commerce REST API with ML price intelligence and Razorpay checkout",
+  "main": "src/index.js",
   "type": "module",
   "scripts": {
-    "dev": "nodemon -r dotenv/config --experimental-json-modules src/index.js",
-    "start": "node --experimental-json-modules src/index.js",
+    "dev": "nodemon src/index.js",
+    "start": "node src/index.js",
+    "test": "vitest run",
     "seed": "node seed.js",
     "seed:products": "node seed-products.js"
   },
@@ -14,7 +15,9 @@
   "license": "ISC",
   "devDependencies": {
     "nodemon": "^3.1.14",
-    "prettier": "^3.8.1"
+    "prettier": "^3.8.1",
+    "supertest": "^7.3.2",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -24,6 +27,8 @@
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.3.0",
     "mongoose-aggregate-paginate-v2": "^1.1.4",

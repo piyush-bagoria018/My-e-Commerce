@@ -144,6 +144,11 @@ export default function OrderDetailsPage() {
       setProcessingPayment(true);
       setMessage("");
 
+      if (!process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID) {
+        setMessage("Online payment key is not configured for this deployment.");
+        return;
+      }
+
       const sdkReady = await loadRazorpayScript();
       if (!sdkReady) {
         setMessage("Failed to load Razorpay SDK. Please try again.");
