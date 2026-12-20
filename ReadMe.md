@@ -40,6 +40,7 @@ MongoDB Atlas  |  Cloudinary (Images)  |  Python scikit-learn (Offline Model Tra
   - Server-side pricing (never trusts client totals), atomic MongoDB stock reservation (`stock: { $gte: qty }` + `$inc: { stock: -qty }`) with automatic rollback on partial failure, and stock restoration on order cancellation.
   - Razorpay checkout with `crypto.timingSafeEqual` HMAC-SHA256 signature verification and duplicate-order protection on retry.
 - **Price Intelligence & Alerts:**
+  - Note: scheduled price changes in this demo are simulated (a small random move every 6 hours), not live market prices.
   - 90-day / 30-day interactive Chart.js history graphs, drop-probability gauge, fair-price range band, and Gemini AI buy/wait explanations cached in MongoDB + memory (1-hour TTL).
   - Offline Python (`train_price_model.py`) trains a chronologically split Logistic Regression model (preventing temporal leakage) and exports weights for sub-2ms Node.js inference with graceful fallback.
   - Hourly `node-cron` + Resend email alerts when a product drops below a user's target price.

@@ -150,7 +150,7 @@ export function LoginForm() {
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-foreground">
-                Recruiter / Guest Demo Access
+                Guest Demo Access
               </p>
               <p className="mt-0.5 text-[11px] text-muted">
                 demo@storenova.in / Demo@1234
